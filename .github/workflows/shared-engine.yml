@@ -1,0 +1,47 @@
+name: FABM shared engine contract GC
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tests/shared_engine.py'
+      - '.github/workflows/shared-engine.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        case:
+          - tracer
+          - fabm-gotm-npzd.yaml
+          - fabm-gotm-fasham.yaml
+          - fabm-examples-npzd-components.yaml
+          - ersem
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build pinned native FABM 0D and 1D libraries
+        run: |
+          git clone https://github.com/fabm-model/fabm.git fabm
+          git -C fabm checkout --detach 2926fb6a2b3471036d893f78ea8e76cb1f278619
+          git clone https://github.com/PlymouthMarineLaboratory/ersem.git ersem
+          git -C ersem checkout --detach 553dca844e037db252de88e97f2188ba92e92c4e
+          python -m pip install numpy wheel pyyaml
+          cp ersem/github-actions/pyfabm-ersem/setup.cfg fabm/setup.cfg
+          cd fabm
+          python -m pip install .
+      - name: Evaluate native shared-engine contracts
+        env:
+          CASE: ${{ matrix.case }}
+        run: python tests/shared_engine.py --fabm fabm --ersem ersem --case "$CASE" --output results/summary.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: contract-${{ matrix.case }}
+          path: results/summary.json
+          if-no-files-found: warn
